@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en">
+<head>
+ <meta charset="utf-8">
+ <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+ <meta name="theme-color" content="#070e0f">
+ <title>Pei Ling Hsu — Miku Studio</title>
+ <meta name="description" content="Selected work by Pei Ling Hsu. Interactive websites, creative development and AI experiments.">
+ <link rel="canonical" href="https://mikuuuuuuk.github.io/miku-portfolio/">
+ <meta property="og:type" content="website">
+ <meta property="og:title" content="Pei Ling Hsu — Miku Studio">
+ <meta property="og:description" content="Seven projects in interactive web design, creative development and AI.">
+ <meta property="og:url" content="https://mikuuuuuuk.github.io/miku-portfolio/">
+ <meta property="og:image" content="https://mikuuuuuuk.github.io/miku-portfolio/assets/preview.jpg">
+ <meta property="og:image:alt" content="A rotating glass P above a moonlit pond, from Pei Ling Hsu’s portfolio">
+ <link rel="icon" href="assets/mark.svg" type="image/svg+xml">
+ <link rel="preload" href="assets/glade.webp" as="image">
+ <link rel="stylesheet" href="style.css">
+ <script src="assets/three.js" defer></script>
+ <script src="world.js" defer></script>
+ <script src="app.js" defer></script>
+ <script src="assets/tree.js" defer></script>
+</head>
+<body>
+ <svg width="0" height="0" class="defs" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+  <symbol id="star" viewBox="0 0 30 30"><path d="M15 0C16.5 11.8 18.3 13.4 30 15C18.3 16.6 16.5 18.2 15 30C13.5 18.2 11.7 16.6 0 15C11.7 13.4 13.5 11.8 15 0" fill="currentColor"/></symbol>
+  <symbol id="grid" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.35"><rect x="2" y="2" width="6" height="6"/><rect x="12" y="2" width="6" height="6"/><rect x="2" y="12" width="6" height="6"/><rect x="12" y="12" width="6" height="6"/></symbol>
+ </svg>
+ <div class="stage" aria-hidden="true">
+   <div id="garden"></div><div id="haze"></div>
+   <div id="halo"></div><div id="aura"></div>
+   <div id="portrait"></div>
+   <div id="motes"><canvas></canvas><canvas></canvas></div>
+   <canvas id="world"></canvas>
+   <div id="wash"></div>
+ </div>
+ <header>
+   <a class="brand" href="#home" aria-label="Miku Studio Home"><img src="assets/mark.svg" alt="" width="53" height="53"><span>MIKU STUDIO</span></a>
+   <nav class="nav" aria-label="Main navigation">
+    <a href="#home" aria-current="page">Home</a>
+    <a href="#about">About</a>
+    <a href="#work">Work</a>
+    <a href="#contact">Contact</a>
+   </nav>
+ </header>
+ <div class="rail" aria-hidden="true"><b></b><b></b><b></b><b></b></div>
+ <main>
+  <section id="home" class="chapter" aria-label="Home">
+   <div class="hero">
+    <h1 aria-label="Pei Ling Hsu"><span class="lettering" data-text="PEI LING HSU">PEI LING HSU</span></h1>
+    <p class="signature label">Creative Developer</p>
+   </div>
+   <button id="spin" aria-label="Spin the glass P" title="Spin the glass P"></button>
+   <a href="#about" class="scroll-cue label"><span class="mouse"></span>Scroll to explore</a>
+  </section>
+  <section id="about" class="chapter" aria-labelledby="bio-title">
+   <div class="intro">
+    <div class="headline">
+     <span class="eyebrow label"><svg><use href="#star"/></svg> About me</span>
+     <h2 id="bio-title" aria-label="Creative Digital Experiences"><span class="lettering" data-text="CREATIVE">CREATIVE</span><span class="lettering" data-text="DIGITAL">DIGITAL</span><span class="lettering" data-text="EXPERIENCES">EXPERIENCES</span></h2>
+    </div>
+    <div class="story">
+     <h3>Hi, I’m Pei Ling.</h3>
+     <p>I study AI and build interactive websites under the name Miku Studio.</p>
+     <p>My favorite part is figuring out what happens when you touch something. Pull a rabbit’s ear in Afterimage, or pick a word in AIGC Playground to see how attention shifts.</p>
+     <a class="pill label" href="#work"><svg><use href="#grid"/></svg> Selected work</a>
+    </div>
+   </div>
+  </section>
+  <section id="work" aria-labelledby="work-title">
+   <div class="exhibition">
+    <div class="work-head">
+     <h2 class="eyebrow label" id="work-title"><svg><use href="#star"/></svg> Selected work</h2>
+     <span class="count label" aria-live="polite" aria-atomic="true"></span>
+    </div>
+    <button class="tree-mode label" id="tree-toggle" aria-pressed="false" hidden>View tree</button>
+    <div id="carousel" aria-roledescription="carousel" aria-label="Selected work" role="region"></div>
+    <div class="work-ui">
+     <div id="filters" aria-label="Filter work" role="group">
+      <button data-tag="All" aria-pressed="true">All</button>
+      <button data-tag="3D">3D Web</button>
+      <button data-tag="AI">AI</button>
+      <button data-tag="Web">Websites</button>
+     </div>
+     <button class="index-btn pill label"><svg><use href="#grid"/></svg> Index</button>
+    </div>
+    <div class="tree-hint label">Drag to rotate</div>
+    <div class="control">
+     <button class="label" id="prev" aria-label="Previous project">Prev</button>
+     <div class="steps"></div>
+     <button class="label" id="next" aria-label="Next project">Next</button>
+    </div>
+   </div>
+  </section>
+  <section id="contact" class="chapter" aria-label="Contact">
+   <div class="hello">
+    <span class="eyebrow label"><svg><use href="#star"/></svg> Get in touch</span>
+    <h2 aria-label="Let's talk"><span class="lettering" data-text="LET’S">LET’S</span><span class="lettering" data-text="TALK">TALK</span></h2>
+    <p>Pei Ling Hsu  /  Miku Studio</p>
+    <div class="contact-links">
+     <a href="https://github.com/mikuuuuuuk" class="pill" target="_blank" rel="noopener noreferrer"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 .7a11.6 11.6 0 0 0-3.67 22.6c.58.1.79-.25.79-.55v-2.16c-3.24.7-3.92-1.38-3.92-1.38-.52-1.35-1.3-1.71-1.3-1.71-1.06-.73.08-.71.08-.71 1.18.08 1.8 1.2 1.8 1.2 1.04 1.81 2.73 1.28 3.4.98.1-.76.4-1.28.74-1.58-2.58-.29-5.3-1.3-5.3-5.78 0-1.28.46-2.32 1.2-3.14-.12-.29-.52-1.49.12-3.1 0 0 .98-.31 3.2 1.19a11.1 11.1 0 0 1 5.8 0c2.22-1.5 3.2-1.19 3.2-1.19.64 1.61.24 2.81.12 3.1.75.82 1.2 1.86 1.2 3.14 0 4.5-2.72 5.49-5.31 5.77.42.36.8 1.07.8 2.17v3.2c0 .3.2.66.8.55A11.6 11.6 0 0 0 12 .7Z"/></svg>GitHub · mikuuuuuuk</a>
+    </div>
+   </div>
+   <a class="label back-top" href="#home">Back to top</a>
+   <div class="credit label">© 2026 Pei Ling Hsu</div>
+  </section>
+ </main>
+ <div class="soundbar">
+  <button id="motion" aria-label="Pause motion" title="Pause motion" aria-pressed="false"><i></i></button>
+  <button id="sound" class="label" aria-label="Enable sound" aria-pressed="false"><span class="waves"><b></b><b></b><b></b><b></b><b></b><b></b><b></b></span> Sound <span id="sound-label">Off</span></button>
+ </div>
+ <dialog id="viewer" aria-labelledby="project-title">
+  <div class="dialog-bar"><span class="label" id="dlg-label"></span><button class="close" aria-label="Close"></button></div>
+  <div id="content"></div>
+ </dialog>
+</body></html>
