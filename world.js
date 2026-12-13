@@ -106,9 +106,13 @@ window.createWorld = function(canvas) {
   function rng(){seed=(Math.imul(1664525,seed)+1013904223)>>>0;return seed/4294967296}
   
   const bead=new T.SphereGeometry(1,10,7)
+  const petalMaterial=glass.clone()
+  petalMaterial.uniforms.time=clock;petalMaterial.uniforms.fade={value:0}
+  petalMaterial.forceSinglePass=true
+  const gems=new T.InstancedMesh(new T.IcosahedronGeometry(1,0),petalMaterial,112)
   const droplets=new T.InstancedMesh(bead,glass,12)
   const dummy=new T.Object3D()
-  for(const item of [droplets]){item.frustumCulled=false;scene.add(item)}
+  for(const item of [gems,droplets]){item.frustumCulled=false;scene.add(item)}
   const seeds=Array.from({length:136},()=>[rng(),rng(),rng(),rng(),rng()])
   function dust(N,galaxy){
     const g=new T.BufferGeometry(),pos=[],colors=[]
@@ -150,7 +154,7 @@ window.createWorld = function(canvas) {
             p.x+=sin(3.*y+randoms.z+t*.3)*.2+(randoms.x-.5)*.22;
             tint=.58+.42*cos(vec3(.7,2.7,4.8)+y*1.65+turn*.72+randoms.z*1.5);
             tint+=vec3(.1,.05,.24);
-            alpha=fold*(.49+.49*sin(a*120.+t))*(1.3-c*.8);
+            alpha=fold*(.53+.53*sin(a*120.+t))*(1.3-c*.8);
             size=1.1+2.6*randoms.y+pow(b,21.)*4.;
           }
           vec4 mv=modelViewMatrix*vec4(p,1.);
@@ -167,61 +171,133 @@ window.createWorld = function(canvas) {
     const mesh=new T.Points(g,m);mesh.frustumCulled=false;scene.add(mesh);return mesh
   }
   glass.forceSinglePass=true;thread.forceSinglePass=true;
-  const particles=dust(1250,false),nebula=dust(12500,true)
-  // A single GLB with three indexed meshes. The tree occupies world space behind the orbit.
-  const canopy=new T.Group(), treeFade={value:0}
-  scene.add(canopy)
-  function loadTree(){
-    if(!window.canopyData)return
-    const buf=Uint8Array.from(atob(window.canopyData),s=>s.charCodeAt(0)).buffer
-    window.canopyData=null
-    new T.GLTFLoader().parse(buf,'',asset=>{
-      for(const part of asset.scene.children){
-        const isLeaf=part.name==='Petals',line=part.name==='Filaments'
-        part.material.dispose()
-        part.material=new T.ShaderMaterial({
-          uniforms:{time:clock,opacity:treeFade,leaf:{value:isLeaf?1:0},filament:{value:line?1:0}},
-          side:T.DoubleSide,transparent:true,vertexColors:true,
-          vertexShader:`
-           varying vec3 n,v,c,o;
-           uniform float time,leaf;
-           void main(){
-             vec3 p=position;
-             float a=time*.88+position.z*1.38+position.x*1.93;
-             p.x+=sin(a)*.026*leaf; p.y+=cos(a*.85)*.027*leaf;
-             vec4 mv=modelViewMatrix*vec4(p,1.);
-             c=color; v=-mv.xyz; n=normalMatrix*normal; o=p;
-             gl_Position=projectionMatrix*mv;
-           }`,
-          fragmentShader:`
-           uniform float time,opacity,leaf,filament;
-           varying vec3 n,v,c,o;
-           void main(){
-             vec3 N=normalize(n),V=normalize(v);
-             if(dot(N,V)<0.)N=-N;
-             vec3 R=reflect(-V,N);
-             float fres=pow(1.-abs(dot(N,V)),2.2);
-             float key=max(0.,dot(N,normalize(vec3(.55,.9,.28))));
-             float sky=smoothstep(-.48,.97,R.y);
-             float coat=pow(max(0.,dot(R,normalize(vec3(.52,.82,.34)))),12.);
-             vec3 fog=vec3(.045,.054,.095);
-             vec3 light=mix(vec3(.98,.5,.42),vec3(.22,.91,1.),.5+.5*sin(2.*o.y+time*.34));
-             vec3 col=c*(.27+.48*sky+key*.54)+light*(fres*.54+coat*.75);
-             col+=vec3(.9,.76,1.)*pow(abs(R.x+.08*R.y),24.)*.39;
-             col+=leaf*c*.29*(.5+.5*cos(3.*o.x+1.8*o.z+time));
-             col=mix(col,c*1.5,filament);
-             col=mix(col,fog,smoothstep(7.5,12.,v.z)*.76);
-             gl_FragColor=vec4(col,opacity*(1.-.13*leaf));
-           }`
-        })
-        part.material.forceSinglePass=true
-        part.renderOrder=isLeaf?3:line?2:1
+  const particles=dust(1250,false),nebula=dust(47000,true)
+  // A crown of glass and fine spun wire, with a suspended knot of light.
+  // All of its parts use the same perspective camera as the garden and the helix.
+  const chamber=new T.Group(), lens=new T.Group(), spool=new T.Group()
+  scene.add(chamber);chamber.add(lens,spool)
+  const luminous={value:0}, mineral=glass.clone()
+  mineral.uniforms={time:clock,fade:luminous}
+  mineral.forceSinglePass=true
+  mineral.fragmentShader=glass.fragmentShader.replace('vec4(light,fade','vec4(light*vec3(.62,1.,.93)+vec3(.025,.13,.09),fade')
+  const glimmer=new T.ShaderMaterial({
+    transparent:true,blending:T.AdditiveBlending,depthWrite:false,side:T.DoubleSide,
+    uniforms:{time:clock,fade:luminous},vertexShader:`
+    varying vec3 P; void main(){ P=position; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }`,
+    fragmentShader:`varying vec3 P;uniform float time,fade;void main(){
+      float c=.48+.36*cos(7.*P.x+P.y+time)+.16*sin(P.z*8.+time);
+      gl_FragColor=vec4(mix(vec3(.33,.9,.83),vec3(.96,1.,.92),c),fade*(.24+.5*c));}`
+  })
+  // Batch the fine wire curves, including the leads that trail out of frame.
+  const lines=[],faces=[]
+  function cable(fn,r=.005,n=64){
+    const off=lines.length/3
+    for(let i=0;i<=n;i++){
+      const u=i/n,pt=fn(u),v=fn(u+.0001).sub(pt).normalize()
+      const side=new V().crossVectors(v,Math.abs(v.z)<.9?new V(0,0,1):new V(1,0,0)).normalize().multiplyScalar(r)
+      const cross=new V().crossVectors(v,side)
+      for(const shift of [side,cross,side.clone().negate(),cross.clone().negate()])lines.push(pt.x+shift.x,pt.y+shift.y,pt.z+shift.z)
+      if(i<n)for(let k=0;k<4;k++){
+        const a=off+i*4+k,b=off+i*4+(k+1)%4
+        faces.push(a,b,b+4,a,b+4,a+4)
       }
-      canopy.add(asset.scene)
-      canvas.dispatchEvent(new Event('canopyready'))
-    },()=>{document.getElementById('tree-toggle').hidden=true})
+    }
   }
-  window.addEventListener('load',()=>{if('requestIdleCallback' in window)requestIdleCallback(loadTree,{timeout:1200});else setTimeout(loadTree,180)},{once:true})
+  for(const s of [-1,1]){
+    for(const [h,r,b] of [[1.44,1.43,.046],[1.54,1.56,.021],[1.69,1.32,.075],[1.91,1.09,.019]]){
+      const rim=new T.Mesh(new T.TorusGeometry(r,b,10,96),mineral)
+      rim.rotation.x=PI*.5;rim.position.y=s*h;lens.add(rim)
+      cable(u=>new V(Math.cos(tau*u)*r,s*(h-b*.88),Math.sin(tau*u)*r),.009,118)
+    }
+    for(let i=0;i<42;i++){
+      const a=tau*i/42
+      cable(u=>new V(Math.cos(a)*(.55+.9*u),s*(1.43+.45*(1-u)**2),Math.sin(a)*(.55+.9*u)),.0038,14)
+    }
+    for(let i=0;i<9;i++){
+      const a=tau*i/9+s*.1
+      cable(u=>{
+        const theta=a+.64*u,rad=1.46+u*2.6
+        return new V(Math.cos(theta)*rad,s*(1.53-(.5+.09*i)*Math.sin(u*PI)+1.5*u**3),Math.sin(theta)*rad)
+      },.0038,50)
+    }
+  }
+  for(let i=0;i<13;i++){
+    const a=tau*i/13
+    if(Math.sin(a)>.19)continue
+    cable(u=>new V(Math.cos(a+.03*Math.sin(u*tau))*1.42,2.91*(u-.5),Math.sin(a)*1.42),.006,44)
+  }
+  const frame=new T.BufferGeometry()
+  frame.setAttribute('position',new T.Float32BufferAttribute(lines,3));frame.setIndex(faces)
+  lens.add(new T.Mesh(frame,glimmer))
+  const knotGeo=new T.BufferGeometry(),knots=[]
+  for(let i=0;i<24500;i++)knots.push(rng(),rng(),rng())
+  knotGeo.setAttribute('position',new T.Float32BufferAttribute(knots,3))
+  const knot=new T.Points(knotGeo,new T.ShaderMaterial({
+    uniforms:{time:clock,fade:luminous,dpr:ratio},transparent:true,depthWrite:false,blending:T.AdditiveBlending,
+    vertexShader:`uniform float time,dpr,fade;varying vec3 C;varying float A;
+     void main(){
+      float p=position.x*6.2831853,q=position.y*6.2831853,w=position.z;
+      float a=p*2.,b=p*3.+time*.32;
+      float fil=.083+.041*sin(p*6.+time)+.064*w*w;
+      float r=.69+.27*cos(b)+fil*cos(q+4.*p);
+      vec3 v=vec3(r*cos(a),r*sin(a),.42*sin(b)+fil*sin(q+4.*p));
+      v*=.99+.035*cos(time+p*3.);
+      C=mix(vec3(1.,.16,.08),vec3(.98,.84,.36),smoothstep(-.72,.4,v.y));
+      C=mix(C,vec3(.16,.96,1.),smoothstep(-.4,.2,v.z+.4*v.x));
+      if(w>.935){
+        v=vec3(sin(q+time*.07)*1.38,fract(position.x+time*.051)*3.2-1.6,cos(q+time*.07)*1.38);
+        C=vec3(.52,.92,.85);
+      }
+      A=fade*(.61+.36*sin(p*19.+time*1.4+q));
+      vec4 pos=modelViewMatrix*vec4(v,1.);
+      gl_Position=projectionMatrix*pos;gl_PointSize=dpr*(1.8+3.1*w*w)*8./-pos.z;
+     }`,
+    fragmentShader:`varying vec3 C;varying float A;void main(){
+       float p=max(0.,1.-2.*length(gl_PointCoord-.5));gl_FragColor=vec4(C,A*p*p*1.46);}`
+  }))
+  knot.frustumCulled=false;spool.add(knot)
+  // Small light trails preserve depth cues during the glide into and out of the garden.
+  const haloGeo=new T.BufferGeometry(),field=[]
+  for(let i=0;i<6400;i++)field.push(rng(),rng(),rng())
+  haloGeo.setAttribute('position',new T.Float32BufferAttribute(field,3))
+  const path={value:0},hush={value:0},awake={value:0}
+  const pollen=new T.Points(haloGeo,new T.ShaderMaterial({
+    uniforms:{time:clock,fly:path,flash:tide,bright:awake,dpr:ratio,fold:spring,turn:wheel,lab:hush},
+    transparent:true,blending:T.AdditiveBlending,depthWrite:false,
+    vertexShader:`uniform float time,fly,flash,bright,dpr,fold,turn,lab; varying vec3 C;varying float A;
+    void main(){
+      float a=position.x,b=position.y,c=position.z,u=6.28318*b;
+      float h=fract(a+time*.014+fly*.65+turn*.035);
+      float angle=u+sin(h*6.+time*.28)+fly*1.5;
+      float r=.56+c*c*3.6+.34*sin(angle*3.+h*6.-time*.4);
+      vec3 v=vec3(cos(angle)*r,(h-.5)*6.8,sin(angle)*r+1.);
+      v.z+=flash*2.4;
+      v.x+=.3*sin(3.*v.y+time*.17);
+      if(fold>.001){
+        float k=1.85*(h*8.-4.)+turn*1.95+time*.29+step(.5,b)*3.14159;
+        float rad=1.36+.56*sin(h*13.6-6.8-time*.55)+.84*c;
+        vec3 ring=vec3(cos(k+u*.36)*rad,(h-.5)*7.9+sin(u*4.)*.21,sin(k+u*.36)*rad);
+        v=mix(v,ring,fold);
+      }
+      vec4 mv=modelViewMatrix*vec4(v,1.);
+      float depth=clamp(8./-mv.z,.6,3.);
+      float dust=pow(fract(a*523.3),10.);
+      C=mix(vec3(1.,.63,.23),vec3(.92,1.,.84),b);
+      C=mix(C,vec3(.28,.91,.85),lab);
+      C=mix(C,.54+.46*cos(vec3(.36,2.74,4.96)+v.y*1.65+turn*.72+c),fold);
+      float spark=.59+.41*sin(a*249.+time*(1.+c*2.));
+      A=(.16+.84*bright)*spark*(.34+.58*dust)*smoothstep(.0,.12,h)*(1.-smoothstep(.86,1.,h));
+      float size=1.8+5.*dust;
+      if(c>.82){
+        size=(17.+46.*dust)*(1.+flash*.5);A*=.095+.24*fold+.35*flash;
+      }
+      gl_PointSize=clamp(size*dpr*depth,1.,78.);
+      gl_Position=projectionMatrix*mv;
+    }`,
+    fragmentShader:`varying vec3 C;varying float A; void main(){
+      float f=max(0.,1.-2.*length(gl_PointCoord-.5)); gl_FragColor=vec4(C,A*f*f);}`
+  }))
+  pollen.frustumCulled=false;scene.add(pollen)
 
   let aspect=1,mobile=false,quality=1,slow=0,elapsed=0,frames=0,limit=1
   function resize(w,h){
@@ -231,7 +307,7 @@ window.createWorld = function(canvas) {
     renderer.setPixelRatio(ratio.value);renderer.setSize(w,h,false)
     camera.aspect=aspect;camera.updateProjectionMatrix()
   }
-  function paint({t,x,y,spin,about,work,exit,step,burst,quiet,dt=0,explore=0,orbit=0,tilt=0}){
+  function paint({t,x,y,spin,about,work,exit,step,burst,returning=0,roll=0,quiet,dt=0,explore=0,orbit=0,tilt=0}){
     // Scale the drawing buffer only after sustained GPU pressure. DOM type stays crisp.
     if(!quiet && dt>0){
       frames++;elapsed+=dt
@@ -247,33 +323,59 @@ window.createWorld = function(canvas) {
         elapsed=0;frames=0
       }
     }
-    const bio=about-work,atHome=1-about+exit,active=work-exit
+    const bio=about-work,atHome=1-about+returning,active=work-exit,study=exit-returning
     const opening=quiet?0:Math.max(0,1-t/1.3)
+    const enter=Math.sin(PI*work),leave=Math.sin(PI*exit),homebound=Math.sin(PI*returning)
+    const dive=burst*.91+enter*.32+leave*.38+.82*homebound
+    camera.position.set(x*.14+Math.sin(step*1.13)*active*.15,y*.09,height/2/Math.tan(35*PI/360)-dive)
+    camera.rotation.z=quiet?0:burst*.065-enter*.08+leave*.092-homebound*.061
     clock.value=t;spring.value=active;wheel.value=step;tide.value=burst
-    show.value=atHome+bio*(mobile?.16:.35)
+    path.value=about+work+exit+returning
+    awake.value=quiet?.18:Math.min(1,.23*atHome+burst+.85*enter+.54*active+.88*leave+homebound)
+    hush.value=study
+    pollen.visible=about>.001
+    luminous.value=study
+    chamber.visible=study>.001
+    if(chamber.visible){
+      const fit=mobile?Math.min(.89,aspect*1.37):1.04
+      chamber.scale.setScalar(fit*(.84+.16*study))
+      chamber.position.set(0,(exit+returning-1)*5.4+.08*Math.sin(t*.87),-.3)
+      lens.rotation.set(.12+.33*(1-exit)-.43*returning-.12*y,.26*Math.sin(t*.25)+roll*.12,-.08+.1*x+.04*Math.sin(t*.38))
+      spool.rotation.set(.33*Math.sin(t*.57)-y*.45,roll+t*.36+x*.6+exit*PI,-.39+t*.18)
+    }
+    show.value=atHome+bio*(mobile?.17:.48)+.21*enter
     const sc=(mobile?Math.min(.71,aspect*1.32):1.01)
-    const scale=sc*(.84+bio*.68+burst*.92+exit*.15-opening*.14)
-    emblem.position.set((mobile?0:exit*.17*aspect*height)+x*.068, .63-bio*.67+Math.sin(t*.82)*.058+y*.055,0)
+    const scale=sc*(.89+bio*.69+burst*.83+returning*.17-opening*.13)
+    emblem.position.set((mobile?0:returning*.17*aspect*height)+x*.17+.19*burst,
+       .63-bio*.67+Math.sin(t*.82)*.058+y*.085+4.3*work*(1-exit)-3.3*study,0)
     emblem.scale.setScalar(scale)
-    emblem.rotation.set(.13+.085*Math.sin(t*.43)+y*.26, .06+.31*Math.sin(t*.66)+spin+x*.5+about*tau+work*PI+exit*PI-opening**3*.76,.035*Math.cos(t*.7)+x*.075)
-    logo.rotation.z=exit*.12
-    tails.visible=atHome>.07
+    emblem.rotation.set(.13+.085*Math.sin(t*.43)+y*.26-.38*burst, .06+.31*Math.sin(t*.66)+spin+x*.5+about*tau+work*PI+returning*PI-opening**3*.64,.035*Math.cos(t*.7)+x*.075)
+    logo.rotation.z=returning*.12
+    tails.visible=atHome>.02||enter>.12
     emblem.visible=show.value>.01
     particles.position.set(emblem.position.x+x*.14,y*.16-.12,0)
-    particles.visible=active<.985 && about>.03 && exit<.99
-    nebula.visible=active>.01;
-    canopy.visible=active>.001
-    if(canopy.visible){
-      const fit=Math.min(.64,aspect*.61)
-      const display=mobile?Math.min(1.03,aspect*1.7):1.085
-      const z=display+(fit-display)*explore
-      canopy.position.set(x*.09,-.125-.105*explore,-.12)
-      canopy.scale.setScalar(z)
-      canopy.rotation.set(.12-.2*y+tilt*explore, t*.13+step*1.06+x*.52+orbit+work*1.31+explore*.7, .024*Math.cos(t*.42))
-      treeFade.value=active*((mobile?.54:.68)+explore*(mobile?.46:.32))
-      nebula.rotation.y=canopy.rotation.y*.38
-      nebula.scale.setScalar(.92+.25*explore)
-      spring.value=active*(.86-.46*explore)
+    particles.visible=active<.985 && about>.03 && study<.78 && returning<.99
+    nebula.visible=active>.005
+    gems.visible=nebula.visible
+    petalMaterial.uniforms.fade.value=active*(mobile?.54:.73)
+    if(gems.visible){
+      const zone=(work+exit-1)
+      nebula.position.set(.17*Math.sin(t*.27+step*.87),zone*4.86,.28+.34*Math.sin(step+.04*t))
+      nebula.scale.setScalar(1+.22*(enter+leave))
+      nebula.rotation.set(tilt*explore,orbit*explore+.22*enter-.28*leave,.07*Math.sin(step+t*.23))
+      gems.position.copy(nebula.position)
+      gems.scale.copy(nebula.scale)
+      gems.rotation.copy(nebula.rotation)
+      for(let i=0;i<gems.count;i++){
+        const [a,b,c,d,e]=seeds[i+24], h=((a+t*.028+step*.155)%1+1)%1*8-4
+        const angle=3.4*h+step*1.02+t*.27+b*2.7, r=(.22+c*c*.85)*(.82+.22*Math.sin(step+h))
+        dummy.position.set(Math.sin(angle)*r,h,Math.cos(angle)*r)
+        dummy.rotation.set(t*.27+c*9,h+t*.43,b*11+step*.69)
+        const w=(.021+e*e*.147)*(mobile?.65:1)
+        dummy.scale.set(w,w*(1.1+2.2*d),w*.59)
+        dummy.updateMatrix();gems.setMatrixAt(i,dummy.matrix)
+      }
+      gems.instanceMatrix.needsUpdate=true
     }
     droplets.visible=emblem.visible && quality>.7
     if(droplets.visible){

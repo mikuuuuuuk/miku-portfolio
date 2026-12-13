@@ -47,6 +47,9 @@ const carousel=$('#carousel'), exhibition=$('.exhibition'), gallery=$('#work'), 
 const home=$('#home'), about=$('#about'), end=$('#contact'), hero=$('.hero'), intro=$('.intro')
 const nav=$$('.nav a'),ticks=$$('.rail b'),garden=$('#garden'),haze=$('#haze'),halo=$('#halo'),portrait=$('#portrait')
 let tag='All',list=items,cards=[],dots=[],current=-1,section=-1,spacing=0,origin=0,h=0,w=0,mobile=false,offset=0,sliding=false,dirty=true
+const study=$('#observatory'),well=$('#light-well'),loop=$('#turn-loop'),hello=$('.hello')
+let cardPos=0,velocity=0,cardWidth=0,phase=0,angle=0,roll=0
+let progress=-1,scrollSpeed=0,entry=0,leave=0
 let exploring=false,orbit=0,tilt=0,explore=0
 let scene,paused=matchMedia('(prefers-reduced-motion:reduce)').matches,spin=0,turn=0,t=paused?2:0,mx=0,my=0,px=0,py=0
 function flat(){scene=null;document.body.classList.add('fallback');$('#spin').hidden=true;$('#tree-toggle').hidden=true;dirty=true}
@@ -58,16 +61,18 @@ function arrange(){
  spacing=Math.round(h*.78);origin=gallery.offsetTop
  gallery.style.height=(h+(list.length-1)*spacing)+'px'
  $$('.snap').forEach((el,i)=>el.style.top=i*spacing+'px')
+ cardWidth=cards[0]?.offsetWidth||w*.52
  scene?.resize(w,innerHeight)
  dirty=true
 }
 function populate(){
  carousel.replaceChildren();$('.steps').replaceChildren();$$('.snap').forEach(el=>el.remove())
- current=-1
+ current=-1;cardPos=0;velocity=0;phase=0
  cards=list.map((item,i)=>{
    const card=document.createElement('button')
    card.className='card';card.setAttribute('aria-label',item.name+' · '+item.sub)
-   card.innerHTML=cover(item)+'<span class="veil"></span><span class="card-name">'+item.title.split('|').map(s=>'<span class="lettering" data-text="'+s+'"></span>').join('')+'</span><span class="card-tag label">'+item.kind+'</span><span class="card-foot label">View project <b>+</b></span>'
+   card.innerHTML='<span class="glass-back"></span><span class="bevel"></span><span class="glass-edge left"></span><span class="glass-edge right"></span><span class="glass-edge top"></span><span class="glass-edge bottom"></span><span class="surface">'+cover(item)+'<span class="veil"></span><span class="glint"></span></span><span class="card-name">'+item.title.split('|').map(s=>'<span class="lettering" data-text="'+s+'"></span>').join('')+'</span><span class="card-tag label">'+item.kind+'</span><span class="card-foot label">View project <b>+</b></span>'
+   card.classList.toggle('golf-card',item.cover==='swing')
    card.querySelectorAll('.lettering').forEach(lettering)
    card.onclick=()=>{if(!sliding&&!exploring)i===current?detail(item):go(i)}
    carousel.append(card)
@@ -80,7 +85,15 @@ function populate(){
  arrange()
 }
 function goto(top,instant=false){window.scrollTo({top,behavior:paused||instant?'instant':'smooth'})}
-function go(n,instant){goto(origin+((n+list.length)%list.length)*spacing,instant)}
+function go(n,instant=false){
+ const count=list.length,destination=(n+count)%count
+ if(section===2&&count>=4&&Math.abs(destination-cardPos)>count-1.5){
+   const loop=destination>cardPos?count:-count
+   phase-=loop;cardPos+=loop;instant=true
+ }
+ goto(origin+destination*spacing,instant)
+ dirty=true
+}
 function setCurrent(idx){
  current=idx
  cards.forEach((el,i)=>{
@@ -89,50 +102,98 @@ function setCurrent(idx){
  })
  $('.count').textContent=pad(idx+1)+'  /  '+pad(list.length)
 }
-function pose(p){
- const idx=clamp(Math.round(p),0,list.length-1)
+// Follow the scroll position on a curved track. Direct manipulation skips the spring.
+function track(target,dt){
+ const goal=target
+ if(paused||sliding&&drag?.el===carousel||section!==2){
+   cardPos=goal;velocity=0
+ }else{
+   const rate=14,delta=cardPos-goal,fall=Math.exp(-rate*dt)
+   const impulse=(velocity+rate*delta)*dt
+   cardPos=goal+(delta+impulse)*fall
+   velocity=(velocity-rate*impulse)*fall
+ }
+ if(Math.abs(cardPos-goal)<.0005&&Math.abs(velocity)<.015){
+   cardPos=target;velocity=0
+ }
+ return cardPos
+}
+function midFlight(incoming,outgoing){return clamp(incoming*3.4)*clamp((1-outgoing)*3.4)}
+function pose(p,lookX=0,lookY=0){
+ const count=list.length
+ const idx=(Math.round(p)+count)%count
  if(current!==idx)setCurrent(idx)
- const f=p-Math.floor(p)
- const pos=Math.floor(p)+ease(ease(f))
- for(let i=0;i<list.length;i++){
-   let d=i-pos
-   if(list.length>=4)d-=Math.round(d/list.length)*list.length
+ for(let i=0;i<count;i++){
+   let d=i-p
+   if(count>=4)d-=Math.round(d/count)*count
    const a=Math.abs(d),el=cards[i],sign=Math.sign(d)
-   if(a>1.89){el.hidden=true;continue}
+   if(a>1.9){el.hidden=true;continue}
    el.hidden=false
-   const opacity=clamp(1-a*.57)*(1-ease((a-1.2)/.55))
-   const angle=d*1.15
-   const x=sign*Math.sin(Math.min(a,1.5)*1.13)*(mobile?99:100)
-   const y=sign*(Math.sin(a*1.6)*22+Math.max(0,a-.8)*28)
-   const z=(1-Math.cos(angle))*(mobile?-53:-41)
-   el.style.zIndex=String(Math.round(200-a*100))
-   el.style.transform='translate3d('+(-50+x)+'%,'+(-50+y)+'%,'+z+'vw) rotateY('+(d*53)+'deg) rotateX('+(-d*7)+'deg) rotateZ('+(-d*3.4)+'deg)'
-   el.style.opacity=opacity;el.style.pointerEvents=a<=1.13?'auto':'none'
+   const arc=Math.min(a,1.35)*1.14,focus=1-ease(a/.8),rear=ease((a-1)/1.2)
+   const beta=1-entry,delta=leave
+   const x=sign*(Math.sin(arc)*(mobile?.96:1.05)+.54*rear-.14*rear*rear)+beta*.32-delta*.31
+   const y=sign*(Math.sin(a*1.48)*23+Math.max(0,a-.8)*38)
+   const z=((Math.cos(arc)-1)*1.14-1.8*rear-.94*(beta+delta))*cardWidth
+   const yaw=sign*(53*Math.min(a,1.22)+5.8*Math.sin(PI*Math.min(a,1.2))-rear*89)+focus*lookX*10+beta*39-delta*41
+   const pitch=-6*d-7*lookY*focus+beta*8-delta*8
+   const lift=h*(beta*(1.32+.34*d)-delta*(1.32-.34*d))
+   el.style.zIndex=String(Math.round(300-a*100))
+   el.style.transform='translate3d('+(-50+x*100)+'%,calc('+(-50+y)+'% + '+lift+'px),'+z+'px) rotateY('+yaw+'deg) rotateX('+pitch+'deg) rotateZ('+(-d*3.4+beta*7-delta*6)+'deg)'
+   el.style.setProperty('--fade',(1-ease((a-1.07)/.79))*ease(midFlight(entry,leave)))
+   el.style.setProperty('--shade',.55*ease(a/1.18))
+   el.style.setProperty('--ink',1-ease((a-1.03)/.3))
+   el.style.setProperty('--label',(1-ease((a-.16)/.46))*entry*(1-leave))
+   el.style.setProperty('--shine',(-57-yaw*2.72)+'%')
+   el.style.pointerEvents=a<=1.1&&entry>.68&&leave<.3?'auto':'none'
  }
 }
-function scrollState(){
- const s=window.scrollY, first=clamp(s/about.offsetTop), mid=clamp((s-about.offsetTop)/(origin-about.offsetTop))
- const last=clamp(1+(s-end.offsetTop)/h),step=clamp((s-origin)/spacing+offset,0,list.length-1)
- const a=ease(first),g=ease(mid),e=ease(last),fade=1-a+e
+function scrollState(s=window.scrollY){
+ const first=clamp(s/about.offsetTop),mid=clamp((s-about.offsetTop)/(origin-about.offsetTop))
+ const edge=origin+(list.length-1)*spacing
+ const last=clamp((s-edge)/h),back=scene?clamp((s-edge-h)/h):last
+ const step=clamp((s-origin)/spacing,0,list.length-1)+offset
+ if(mid===0||back===1)phase=0
+ const a=ease(first),g=ease(mid),e=ease(last),r=ease(back)
  const burst=paused?0:Math.sin(PI*first)**4
- $('#aura').style.opacity=(g-e)*.86
+ entry=ease((mid-.03)/.97);leave=ease(last)
+ const active=mid>.025&&last<.98
+ exhibition.style.visibility=active?'visible':'hidden'
+ exhibition.style.pointerEvents=entry>.52&&leave<.48?'auto':'none'
+ exhibition.inert=!active||entry<.43||leave>.47
+ const ui=ease((mid-.67)/.33)*(1-ease(last/.34))
+ exhibition.style.setProperty('--ui',ui)
+ const lab=e-r
+ well.style.opacity=lab
+ well.style.transform='translate3d(0,'+(1-e-r)*92+'%,0) scale('+(1.24-.24*lab)+')'
+ $('#aura').style.opacity=(g-e)*.96
  if(exploring&&(mid<.54||last>.44))treeMode(false)
- const sec=last>.51?3:mid>.51?2:first>.5?1:0
+ const sec=back>.45?3:mid>.51?2:first>.5?1:0
  if(sec!==section){
    section=sec
    nav.forEach((el,i)=>{if(i===sec)el.setAttribute('aria-current','page');else el.removeAttribute('aria-current');ticks[i].classList.toggle('is-here',sec===i)})
  }
- hero.style.opacity=1-ease(first*2.2)
- intro.style.opacity=ease((first-.32)/.6)*(1-ease(mid*1.5))
- $('#motes').style.opacity=fade
- garden.style.opacity=fade*.79
- haze.style.opacity=1-fade*.79
- garden.style.transform='translateX('+(mobile?0:e*16)+'vw) scale('+(1+burst*.3)+')'
- halo.style.left=(50+(mobile?0:17)*e)+'%'
- halo.style.opacity=(.19+burst*.68)*(1-g+e)
- portrait.style.left=halo.style.left;portrait.style.top='43%';portrait.style.opacity=1-a*.76-g*.24+e
- pose(step)
- return {about:a,work:g,exit:e,step,burst}
+ const follow=scrollY-s
+ $('.scroll-cue').style.opacity=1-ease(first*4)
+ $('.back-top').style.opacity=ease((back-.73)/.26)
+ $('.credit').style.opacity=.8*ease((back-.73)/.26)
+ $('.study-caption').style.opacity=ease((last-.68)/.32)*(1-ease(back*3.3))
+ hero.style.opacity=1-ease(first*2.48)
+ hero.style.transform='translate3d(-50%,'+(follow+first*h*.37)+'px,0) scale('+(1+burst*.14)+')'
+ intro.style.opacity=ease((first-.32)/.53)*(1-ease((mid-.05)/.61))
+ intro.style.transform='translate3d(0,'+(follow-h*(1-first)*.36+h*mid*.27)+'px,0)'
+ hello.style.opacity=ease((back-.34)/.61)
+ hello.style.transform='translate3d(0,'+(follow-h*(1-back)*.34)+'px,0)'
+ study.style.transform='translate3d(0,'+follow+'px,0)'
+ const bloom=1-a+r
+ $('#motes').style.opacity=bloom
+ garden.style.opacity=.76*bloom+.11*a*(1-g)+.28*lab
+ haze.style.opacity=1-bloom*.79
+ garden.style.transform='translate3d('+(mobile?0:r*16)+'vw,'+(-a*8*(1-r))+'vh,0) scale('+(1+.32*a*(1-r)+burst*.42)+')'
+ halo.style.left=(50+(mobile?0:17)*r)+'%'
+ halo.style.opacity=(.19+burst*.81)*(1-g+r)
+ halo.style.transform='translate(-50%,-50%) scale('+(1+burst*1.55)+') rotate('+(27*burst)+'deg)'
+ portrait.style.left=halo.style.left;portrait.style.top='43%';portrait.style.opacity=1-a*.76-g*.24+r
+ return {about:a,work:g,exit:e,step,burst,returning:r}
 }
 let lastTime=0,values
 function render(now){
@@ -144,9 +205,23 @@ function render(now){
    if(!paused){t+=dt;const k=1-Math.exp(-dt*8);mx+=(px-mx)*k;my+=(py-my)*k;spin+=(turn-spin)*(1-Math.exp(-dt*(sliding?26:5.4)))}
    const goal=exploring?1:0
    explore=paused?goal:explore+(goal-explore)*(1-Math.exp(-7*dt))
-   const change=dirty
-   if(change){values=scrollState();dirty=false}
-   if(change||!paused)scene?.paint({...values,t,x:mx,y:my,spin,quiet:paused,dt,explore,orbit,tilt})
+   const native=scrollY,edge=origin+(list.length-1)*spacing
+   const beforeProgress=progress
+   if(paused||progress<0||Math.abs(native-progress)<.42||native>=origin&&native<=edge&&progress>=origin&&progress<=edge){
+     progress=native;scrollSpeed=0
+   }else{
+     const rate=16,delta=progress-native,fall=Math.exp(-rate*dt)
+     const impulse=(scrollSpeed+rate*delta)*dt
+     progress=native+(delta+impulse)*fall
+     scrollSpeed=(scrollSpeed-rate*impulse)*fall
+   }
+   const change=dirty||beforeProgress!==progress
+   if(change){values=scrollState(progress);dirty=false}
+   roll=paused?angle:roll+(angle-roll)*(1-Math.exp(-dt*12))
+   const before=cardPos,position=track(values.step,dt)
+   if(change||position!==before||!paused&&section===2&&(Math.abs(px-mx)>.0001||Math.abs(py-my)>.0001))
+     pose(position,paused?0:mx,paused?0:my)
+   if(change||!paused)scene?.paint({...values,step:position+phase,roll,t,x:mx,y:my,spin,quiet:paused,dt,explore,orbit,tilt})
  }
  requestAnimationFrame(render)
 }
@@ -158,21 +233,22 @@ function motionState(){
  dirty=true
 }
 const treeButton=$('#tree-toggle')
-$('#world').addEventListener('canopyready',()=>{treeButton.hidden=false;dirty=true})
+treeButton.hidden=!scene
 function treeMode(on){
  exploring=on
  treeButton.setAttribute('aria-pressed',on)
- treeButton.textContent=on?'Show work':'View tree'
+ treeButton.textContent=on?'Show work':'Particles'
  exhibition.classList.toggle('orbit-mode',on)
  for(const obj of [$('.work-ui'),$('.control')])obj.inert=on
- if(!on)tilt=0
+ if(on){tilt=0;orbit=0}
+ cards.forEach(el=>el.inert=on)
  dirty=true
 }
 treeButton.onclick=()=>treeMode(!exploring)
 $('#motion').onclick=()=>{paused=!paused;motionState()}
 $('#filters').onclick=ev=>{
  const choice=ev.target.closest('button')
- if(choice){tag=choice.dataset.tag;list=items.filter(item=>tag==='All'||item.tag===tag);populate();go(0,true)}
+ if(choice){tag=choice.dataset.tag;list=items.filter(item=>tag==='All'||item.tag===tag);populate();progress=origin;go(0,true)}
 }
 $('#next').onclick=()=>go(current+1)
 $('#prev').onclick=()=>go(current-1)
@@ -214,17 +290,25 @@ addEventListener('keydown',ev=>{
  if(!d)return
  ev.preventDefault()
  if(exploring){if(ev.key==='ArrowLeft'||ev.key==='ArrowRight'){orbit+=d*.34;dirty=true;return}treeMode(false)}
+ if(scene&&Math.abs(scrollY-study.offsetTop)<h*.49){
+   if(ev.key==='ArrowLeft'||ev.key==='ArrowRight'){angle+=d*.45;dirty=true}
+   else if(d<0)go(list.length-1)
+   else goto(end.offsetTop)
+   return
+ }
+ if(section===2&&scene&&d===1&&current===list.length-1&&ev.key!=='ArrowRight'){goto(study.offsetTop);return}
  if(section===2&&(ev.key==='ArrowLeft'||ev.key==='ArrowRight'||current+d>=0&&current+d<list.length))go(current+d)
- else if(section===3&&d<0)go(list.length-1)
+ else if(section===3&&d<0)scene?goto(study.offsetTop):go(list.length-1)
  else goto([home,about,gallery,end][clamp(section+d,0,3)].offsetTop)
 })
 let drag=null
 function dragStart(ev){
  if(ev.button!==0)return
- drag={el:ev.currentTarget,x:ev.clientX,y:ev.clientY,id:ev.pointerId,base:turn,orbit,tilt}
+ drag={el:ev.currentTarget,x:ev.clientX,y:ev.clientY,id:ev.pointerId,base:ev.currentTarget===loop?angle:turn,orbit,tilt}
  sliding=false
 }
-$('#spin').onpointerdown=carousel.onpointerdown=dragStart
+loop.onpointerdown=$('#spin').onpointerdown=carousel.onpointerdown=dragStart
+loop.onclick=()=>{if(!sliding){angle+=PI*.86;dirty=true}}
 $('#spin').onclick=()=>{if(!sliding){turn+=paused?PI/5:PI*2;if(paused){spin=turn;dirty=true}}}
 addEventListener('pointermove',ev=>{
  if(ev.pointerType==='mouse'){px=ev.clientX/w-.5;py=ev.clientY/innerHeight-.5}
@@ -239,18 +323,34 @@ addEventListener('pointermove',ev=>{
    sliding=true;drag.el.setPointerCapture(ev.pointerId);drag.el.classList.add('grabbing')
  }
  if(sliding){
-   if(drag.el===carousel)offset=clamp(-dx/(w*(mobile?.65:.43)),-1,1)
+   if(drag.el===carousel){
+     const start=clamp((scrollY-origin)/spacing,0,list.length-1)
+     offset=clamp(-dx/(w*(mobile?.72:.51)),list.length>=4?-1:Math.max(-1,-start),list.length>=4?1:Math.min(1,list.length-1-start))
+   }
+   else if(drag.el===loop)angle=drag.base+dx*.018
    else{turn=drag.base+dx*.018;if(paused)spin=turn}
    dirty=true
  }
 })
 function finish(ev){
  if(!drag||ev.pointerId!==drag.id)return
- if(sliding&&drag.el===carousel&&!exploring){let step=clamp(Math.round((scrollY-origin)/spacing)+(Math.abs(offset)>.14?Math.sign(offset):0),0,list.length-1);offset=0;dirty=true;go(step, true)}
+ if(sliding&&drag.el===carousel&&!exploring){
+   const start=clamp((scrollY-origin)/spacing,0,list.length-1)
+   const step=Math.abs(offset)>.14?Math.round(start)+Math.sign(offset):Math.round(start)
+   offset=0;dirty=true;go(list.length>=4?step:clamp(step,0,list.length-1),true)
+ }
  drag.el.classList.remove('grabbing');drag=null;setTimeout(()=>sliding=false,60)
 }
 addEventListener('pointerup',finish);addEventListener('pointercancel',finish)
-addEventListener('scroll',()=>{dirty=true},{passive:true});addEventListener('resize',arrange)
+let settle
+addEventListener('scroll',()=>{
+ dirty=true;clearTimeout(settle)
+ if(!paused)settle=setTimeout(()=>{
+   if(drag||viewer.open||exploring)return
+   const at=(scrollY-origin)/spacing
+   if(at>=0&&at<=list.length-1&&Math.abs(at-Math.round(at))>.015)go(Math.round(at))
+ },175)
+},{passive:true});addEventListener('resize',arrange)
 // Oscillators only. No network requests or microphone.
 let audio,bus
 $('#sound').onclick=async function(){

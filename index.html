@@ -15,11 +15,10 @@
  <meta property="og:image:alt" content="A rotating glass P above a moonlit pond, from Pei Ling Hsu’s portfolio">
  <link rel="icon" href="assets/mark.svg" type="image/svg+xml">
  <link rel="preload" href="assets/glade.webp" as="image">
- <link rel="stylesheet" href="style.css">
+ <link rel="stylesheet" href="style.css?v=b500b02cea">
  <script src="assets/three.js" defer></script>
- <script src="world.js" defer></script>
- <script src="app.js" defer></script>
- <script src="assets/tree.js" defer></script>
+ <script src="world.js?v=9298ca2522" defer></script>
+ <script src="app.js?v=b1610f9213" defer></script>
 </head>
 <body>
  <svg width="0" height="0" class="defs" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
@@ -31,6 +30,7 @@
    <div id="halo"></div><div id="aura"></div>
    <div id="portrait"></div>
    <div id="motes"><canvas></canvas><canvas></canvas></div>
+   <div id="light-well"></div>
    <canvas id="world"></canvas>
    <div id="wash"></div>
  </div>
@@ -73,7 +73,7 @@
      <h2 class="eyebrow label" id="work-title"><svg><use href="#star"/></svg> Selected work</h2>
      <span class="count label" aria-live="polite" aria-atomic="true"></span>
     </div>
-    <button class="tree-mode label" id="tree-toggle" aria-pressed="false" hidden>View tree</button>
+    <button class="tree-mode label" id="tree-toggle" aria-pressed="false" hidden>Particles</button>
     <div id="carousel" aria-roledescription="carousel" aria-label="Selected work" role="region"></div>
     <div class="work-ui">
      <div id="filters" aria-label="Filter work" role="group">
@@ -91,6 +91,10 @@
      <button class="label" id="next" aria-label="Next project">Next</button>
     </div>
    </div>
+  </section>
+  <section id="observatory" class="chapter" aria-label="Light study">
+   <button id="turn-loop" type="button" aria-label="Rotate the light sculpture"></button>
+   <div class="study-caption label"><svg><use href="#star"/></svg>Light study <span>Drag to turn</span></div>
   </section>
   <section id="contact" class="chapter" aria-label="Contact">
    <div class="hello">
